@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#62788d" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131c26" media="(prefers-color-scheme: dark)">
+<title>Planer podróży – Liquid Glass</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="mesh" aria-hidden="true"></div>
+<div class="app">
+  <header class="glass topbar">
+    <div class="brand"><span class="logo">✈</span><div><h1>Planer podróży</h1><small id="subtitle"></small></div></div>
+    <div class="actions">
+      <button class="pill primary" data-action="add-dest">+ Dodaj destynację</button>
+      <button class="pill share-btn" data-action="share">🔗 Udostępnij link</button>
+      <label class="pill file-btn">Wgraj .ics<input type="file" id="icsInput" accept=".ics,text/calendar" multiple hidden></label>
+      <button class="pill" data-action="export">Eksportuj JSON</button>
+      <label class="pill file-btn">Importuj JSON<input type="file" id="importInput" accept=".json,application/json" hidden></label>
+      <button class="pill danger" data-action="reset">Resetuj do pliku</button>
+      <button class="pill icon" data-action="theme" id="themeBtn" aria-label="Przełącz motyw">🌙</button>
+    </div>
+  </header>
+
+  <section class="glass share-banner" id="shareBanner" hidden></section>
+
+  <section class="glass filters" data-mtab="filters">
+    <label class="f-search">Szukaj <input type="search" id="fSearch" placeholder="nazwa, notatka…"></label>
+    <label>Status <select id="fStatus"></select></label>
+    <label>Region <select id="fRegion"></select></label>
+    <label>Miesiąc <select id="fMonth"></select></label>
+    <label>Rok <input type="number" id="fYear" min="2025" max="2035" class="year-in"></label>
+  </section>
+
+  <section class="glass panel" id="calPanel" data-mtab="calendars"></section>
+  <section class="glass panel" id="matrixPanel" data-mtab="matrix">
+    <div class="panel-head"><h2>Matryca 12 miesięcy</h2><span class="mobile-hint small muted">← przesuń tabelę →</span></div>
+    <div class="legend" id="legend"></div>
+    <div class="table-wrap"><table id="matrix"></table></div>
+  </section>
+  <section id="cards" class="cards" data-mtab="cards"></section>
+</div>
+<nav class="glass mobile-dock" id="mobileDock" aria-label="Nawigacja mobilna">
+  <button type="button" class="dock-btn active" data-action="mtab" data-tab="cards"><span>🌍</span><small>Kierunki</small></button>
+  <button type="button" class="dock-btn" data-action="mtab" data-tab="matrix"><span>📅</span><small>Matryca</small></button>
+  <button type="button" class="dock-btn" data-action="mtab" data-tab="calendars"><span>🗓</span><small>Blokady</small></button>
+  <button type="button" class="dock-btn" data-action="mtab" data-tab="filters"><span>🔎</span><small>Filtry</small><em class="dock-dot" id="filterDot" hidden></em></button>
+</nav>
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
