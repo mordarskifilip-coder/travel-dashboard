@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const KEY = 'traveldash.state.v1', ICS_KEY = 'traveldash.ics.v1', WX_KEY = 'traveldash.weather.v3', THEME_KEY = 'traveldash.theme', YEAR_KEY = 'traveldash.year', PUB_KEY = 'traveldash.publicUrl';
+const KEY = 'traveldash.state.v1', ICS_KEY = 'traveldash.ics.v1', WX_KEY = 'traveldash.weather.v3', THEME_KEY = 'traveldash.theme', YEAR_KEY = 'traveldash.year', PUB_KEY = 'traveldash.publicUrl', COLLAPSED_KEY = 'traveldash.collapsed.v1';
 const MONTHS = ['Sty','Lut','Mar','Kwi','Maj','Cze','Lip','Sie','Wrz','Paź','Lis','Gru'];
 const MONTHS_FULL = ['Styczeń','Luty','Marzec','Kwiecień','Maj','Czerwiec','Lipiec','Sierpień','Wrzesień','Październik','Listopad','Grudzień'];
 const STEMS = ['stycz','lut','mar','kwie','maj','czerw','lip','sierp','wrze','paźdz','listop','grud'];
@@ -9,7 +9,26 @@ const STD_DAYS = [31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const STATUSES = ['Obserwuję','Top 2','Zarezerwowane','Odpada'];
 const STATUS_CLS = {'Obserwuję':'b-info','Top 2':'b-warn','Zarezerwowane':'b-good','Odpada':'b-bad'};
 const DEFAULT_IATA = {korea: 'ICN', china: 'PEK', madeira: 'FNC', scotland: 'EDI', usa_nyc: 'NYC', usa_chicago: 'ORD'};
-const DEFAULT_PRIO = {korea: [4, 5], china: [5, 10], madeira: [3, 4], scotland: [5, 9], usa_nyc: [4, 5], usa_chicago: '5,9'.split(',').map(Number)};
+const DEFAULT_PRIO = {korea: [4, 5], china: [5, 10], madeira: [3, 4], scotland: [5, 9], usa_nyc: [4, 5], usa_chicago: [5, 9]};
+const DEFAULT_FLAG = {korea: '🇰🇷', china: '🇨🇳', madeira: '🇵🇹', scotland: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', usa_nyc: '🇺🇸', usa_chicago: '🇺🇸'};
+const AUTO_FLAG_MAP = {
+  korea:'🇰🇷', seul:'🇰🇷', chiny:'🇨🇳', pekin:'🇨🇳', szanghaj:'🇨🇳', japonia:'🇯🇵', tokio:'🇯🇵', osaka:'🇯🇵',
+  tajlandia:'🇹🇭', bangkok:'🇹🇭', phuket:'🇹🇭', bali:'🇮🇩', indonezja:'🇮🇩', singapur:'🇸🇬', wietnam:'🇻🇳', hanoi:'🇻🇳',
+  tajwan:'🇹🇼', 'sri lanka':'🇱🇰', malediwy:'🇲🇻', dubaj:'🇦🇪', emiraty:'🇦🇪',
+  madera:'🇵🇹', funchal:'🇵🇹', portugalia:'🇵🇹', lizbona:'🇵🇹', porto:'🇵🇹', azory:'🇵🇹',
+  szkocja:'🏴󠁧󠁢󠁳󠁣󠁴󠁿', edynburg:'🏴󠁧󠁢󠁳󠁣󠁴󠁿', londyn:'🇬🇧', anglia:'🇬🇧', francja:'🇫🇷', paryz:'🇫🇷',
+  wlochy:'🇮🇹', rzym:'🇮🇹', mediolan:'🇮🇹', sycylia:'🇮🇹', neapol:'🇮🇹',
+  hiszpania:'🇪🇸', barcelona:'🇪🇸', madryt:'🇪🇸', teneryfa:'🇪🇸', majorka:'🇪🇸', malaga:'🇪🇸',
+  grecja:'🇬🇷', ateny:'🇬🇷', kreta:'🇬🇷', islandia:'🇮🇸', reykjavik:'🇮🇸', norwegia:'🇳🇴', szwecja:'🇸🇪', dania:'🇩🇰',
+  malta:'🇲🇹', cypr:'🇨🇾', chorwacja:'🇭🇷', turcja:'🇹🇷', gruzja:'🇬🇪',
+  usa:'🇺🇸', 'nowy jork':'🇺🇸', nyc:'🇺🇸', chicago:'🇺🇸', kalifornia:'🇺🇸', floryda:'🇺🇸',
+  kanada:'🇨🇦', toronto:'🇨🇦', meksyk:'🇲🇽', cancun:'🇲🇽', maroko:'🇲🇦', egipt:'🇪🇬', australia:'🇦🇺', 'nowa zelandia':'🇳🇿'
+};
+function countryCodeToFlag(cc) {
+  const s = String(cc || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(s)) return '';
+  return String.fromCodePoint(...[...s].map(c => 0x1F1E6 + c.charCodeAt(0) - 65));
+}
 // Google Flights multi-airport city Knowledge Graph entities (verified from live tfs= URLs)
 const CITY_KG = {
   NYC: [2, '/m/02_286'], LON: [3, '/m/04jpl'], PAR: [3, '/m/05qtj'], TYO: [3, '/m/07dfk'],
@@ -73,11 +92,25 @@ function normalizeUrl(raw) {
 }
 function linkHost(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return 'oferta'; } }
 
+function guessFlag(...texts) {
+  for (const raw of texts) {
+    const t = slugText(raw);
+    if (!t) continue;
+    for (const [k, fl] of Object.entries(AUTO_FLAG_MAP)) {
+      if (t.includes(k)) return fl;
+    }
+  }
+  return '🌍';
+}
+const destFlag = d => d.flag || DEFAULT_FLAG[d.id] || guessFlag(d.name, d.weather_coords?.city);
+
 let state = null;
 let icsEvents = load(ICS_KEY, []);
 let wxCache = load(WX_KEY, {});
 let year = +load(YEAR_KEY, 2027);
+const collapsedCards = new Set(load(COLLAPSED_KEY, []));
 const openForms = new Set(), wxLoading = new Set(), editingOffers = new Map(), searchPrefs = new Map(), prefillOffers = new Map(), openAcc = new Set();
+let calPanelOpen = false;
 let filters = {q: '', status: '', region: '', month: '', sort: 'default'};
 let selectedCell = null; // {id, m}
 let sharedPreview = false, sharedDirty = false, sharedMeta = null;
@@ -157,7 +190,9 @@ function googleFlightsUrl(d, opts = {}) {
 /* ---------- state ---------- */
 function normalize(d) {
   d.meta = d.meta || {}; d.meta.calendars = d.meta.calendars || []; d.meta.blocked_dates_manual = d.meta.blocked_dates_manual || [];
+  d.meta.calendar_blocks_synced = d.meta.calendar_blocks_synced || []; d.meta.calendar_synced_at = d.meta.calendar_synced_at || null;
   d.destinations = (d.destinations || []).map(x => {
+    x.flag = x.flag || DEFAULT_FLAG[x.id] || guessFlag(x.name, x.weather_coords?.city);
     x.good_months = x.good_months || []; x.shoulder_months = x.shoulder_months || []; x.avoid_months = x.avoid_months || [];
     x.priority_months = Array.isArray(x.priority_months) && x.priority_months.length ? x.priority_months.slice(0, 2) : (DEFAULT_PRIO[x.id] || x.good_months.slice(0, 2));
     x.trip_length_days = x.trip_length_days || {min: 7, max: 10};
@@ -295,7 +330,8 @@ async function handleICS(files) {
   renderAll(); toast(`Wczytano ${files.length} plik(ów) .ics, ${added} blokad`);
 }
 function allBlocks() {
-  const b = icsEvents.map(e => ({start: e.start, end: e.end, reason: e.summary || '(bez tytułu)', source: e.cal}));
+  const b = (state.meta.calendar_blocks_synced || []).map(m => ({start: m.start, end: m.end || m.start, reason: m.reason || 'Zajęte (Kalendarz)', source: m.source || 'Google Calendar'}));
+  icsEvents.forEach(e => b.push({start: e.start, end: e.end, reason: e.summary || '(bez tytułu)', source: e.cal}));
   state.meta.blocked_dates_manual.forEach(m => b.push({start: m.start, end: m.end || m.start, reason: m.reason || 'Blokada', source: 'ręczna'}));
   return b;
 }
@@ -446,15 +482,37 @@ function visible() {
 function renderCal() {
   const bs = allBlocks(), cals = state.meta.calendars;
   const byFile = {}; icsEvents.forEach(e => (byFile[e.file] = byFile[e.file] || []).push(e));
-  $('#calPanel').innerHTML = `<h2>Kalendarze i blokady</h2>
-  <div class="cal-grid"><div>
-    <div class="small muted">Oczekiwane pliki: ${cals.map(c => `<b>${esc(c.file)}</b> (${esc(c.label)}; słowa: ${esc((c.keywords || []).join(', '))})`).join(' · ') || '—'}. Wgrywane pliki .ics zostają wyłącznie w Twojej przeglądarce (obsługiwane wydarzenia całodniowe, wielodniowe, słowa kluczowe oraz cykliczne <code>RRULE</code>).</div>
-    <div class="cal-files">${Object.keys(byFile).map(f => `<span class="badge b-info">${esc(f)} · ${byFile[f].length} <a href="#" data-action="rm-ics" data-file="${esc(f)}" title="Usuń plik">✕</a></span>`).join('') || '<span class="muted small">Brak wczytanych plików .ics</span>'}</div>
-  </div><div>
-    <b class="small">Blokady ręczne</b>
-    ${state.meta.blocked_dates_manual.map((m, i) => `<div class="small">${dpl(m.start)} – ${dpl(m.end)} · ${esc(m.reason)} <a href="#" data-action="rm-manual" data-i="${i}">✕</a></div>`).join('') || '<div class="small muted">brak</div>'}
-    <form class="form" id="manualForm"><label>Od<input type="date" name="start" required></label><label>Do<input type="date" name="end" required></label><label class="wide">Powód<input name="reason" placeholder="np. wesele"></label><button class="pill small primary wide">+ Dodaj blokadę</button></form>
-  </div></div><div class="small muted">Razem blokad: ${bs.length}. Zablokowane dni w ${year}: ${[...blockedSet(bs)].filter(x => fromDay(x).startsWith(year)).length}.</div>`;
+  const blockedDays = [...blockedSet(bs)].filter(x => fromDay(x).startsWith(year)).length;
+  const gcalSynced = state.meta.calendar_synced_at;
+  const gcalCount = (state.meta.calendar_blocks_synced || []).length;
+  const isOpen = calPanelOpen || document.body.dataset.mobileTab === 'calendars';
+  $('#calPanel').innerHTML = `<details class="cal-acc" id="calDetails"${isOpen ? ' open' : ''}>
+    <summary>
+      <span>🗓 Kalendarze i blokady</span>
+      <span class="wins">
+        <span class="badge ${gcalSynced ? 'b-good' : 'b-info'}">📅 Google Calendar: ${gcalSynced ? `${gcalCount} blokad (${dtpl(gcalSynced)})` : 'do podłączenia'}</span>
+        <span class="badge b-danger">🔒 ${bs.length} blokad · ${blockedDays} dni w ${year}</span>
+      </span>
+    </summary>
+    <div class="cal-body">
+      <div class="cal-grid"><div>
+        <b class="small">📅 Synchronizacja Google Calendar</b>
+        <div class="small muted" style="margin:4px 0 8px">${gcalSynced
+          ? `Zsynchronizowano ${dtpl(gcalSynced)} (${gcalCount} zanonimizowanych przedziałów zajętości).`
+          : 'Po zalogowaniu wtyczki Google Calendar w Antigravity agent może sam pobierać zajęte dni z Twojego i współdzielonego kalendarza (bez wysyłania prywatnych nazw wydarzeń na GitHub).'}</div>
+        <div class="row-btns" style="margin-bottom:10px">
+          <button type="button" class="pill small primary" data-action="copy-gcal-sync">🤖 Synchronizuj Google Calendar</button>
+          <button type="button" class="pill small" data-action="trigger-ics">📂 Wgraj .ics</button>
+        </div>
+        ${(state.meta.calendar_blocks_synced || []).length ? `<div class="small" style="margin-bottom:8px">${state.meta.calendar_blocks_synced.slice(0, 8).map(m => `<div>📅 ${dpl(m.start)} – ${dpl(m.end)} · ${esc(m.reason || 'Zajęte')} <span class="muted">(${esc(m.source || 'Google Calendar')})</span></div>`).join('')}</div>` : ''}
+        ${Object.keys(byFile).length ? `<div class="cal-files">${Object.keys(byFile).map(f => `<span class="badge b-info">${esc(f)} · ${byFile[f].length} <a href="#" data-action="rm-ics" data-file="${esc(f)}" title="Usuń plik">✕</a></span>`).join('')}</div>` : ''}
+      </div><div>
+        <b class="small">Blokady ręczne</b>
+        ${state.meta.blocked_dates_manual.map((m, i) => `<div class="small">${dpl(m.start)} – ${dpl(m.end)} · ${esc(m.reason)} <a href="#" data-action="rm-manual" data-i="${i}">✕</a></div>`).join('') || '<div class="small muted">brak</div>'}
+        <form class="form" id="manualForm"><label>Od<input type="date" name="start" required></label><label>Do<input type="date" name="end" required></label><label class="wide">Powód<input name="reason" placeholder="np. wesele"></label><button class="pill small primary wide">+ Dodaj blokadę</button></form>
+      </div></div>
+    </div>
+  </details>`;
 }
 function renderMatrix() {
   const list = visible(), bs = allBlocks(), bset = blockedSet(bs), fm = +filters.month;
@@ -464,14 +522,14 @@ function renderMatrix() {
   list.forEach(d => {
     const wins = freeWindows(d, bset);
     const winMonths = new Set(); wins.forEach(w => { for (let x = w.s; x <= w.e; x++) winMonths.add(monthOf(fromDay(x))); });
-    h += `<tr><td class="dn">${esc(d.name)}</td>`;
+    h += `<tr><td class="dn"><span class="flag">${esc(destFlag(d))}</span>${esc(d.name)}</td>`;
     for (let m = 1; m <= 12; m++) {
       const st = monthStatus(d, m); const hol = d.avoid_holidays.filter(x => holidayMonths(x).includes(m));
       const isPrio = (d.priority_months || []).includes(m);
       const isSel = selectedCell && selectedCell.id === d.id && selectedCell.m === m;
       let blocked = 0; for (let x = toDay(`${year}-${pad(m)}-01`); x < toDay(m === 12 ? `${year + 1}-01-01` : `${year}-${pad(m + 1)}-01`); x++) if (bset.has(x)) blocked++;
       const mp = d.flights.monthly_prices?.[String(m)];
-      const tip = [`${d.name} — ${MONTHS_FULL[m - 1]}: ${{good: 'dobry', shoulder: 'przejściowy', avoid: 'unikać', none: 'brak klasyfikacji'}[st]}${isPrio ? ' (★ priorytet 1×/dzień)' : ''}`,
+      const tip = [`${destFlag(d)} ${d.name} — ${MONTHS_FULL[m - 1]}: ${{good: 'dobry', shoulder: 'przejściowy', avoid: 'unikać', none: 'brak klasyfikacji'}[st]}${isPrio ? ' (★ priorytet 1×/dzień)' : ''}`,
         mp ? `✈ Radar: śr. ${fmt(mp.avg_pln)}${mp.min_pln ? ' (od ' + fmt(mp.min_pln) + ')' : ''}${mp.airport ? ' · ' + mp.airport : ''}${mp.airline ? ' · ' + mp.airline : ''}` : '',
         ...hol.map(x => `⚠ ${x.name} — ${x.approx_window}`), blocked ? `🔒 ${blocked} zablokowanych dni w ${year}` : '', winMonths.has(m) ? '◎ jest wspólne wolne okno' : ''].filter(Boolean).join('\n');
       h += `<td class="m ${st}${isPrio ? ' prio' : ''}${isSel ? ' sel' : ''}" data-action="matrix-cell" data-id="${esc(d.id)}" data-m="${m}" title="${esc(tip)}"><div class="cell-ic">${isPrio ? '<span class="prio-star">★</span>' : ''}${hol.length ? '<span>⚠</span>' : ''}${blocked ? `<span class="lock">🔒${blocked}</span>` : ''}${winMonths.has(m) ? '<span class="free">◎</span>' : ''}</div>${mp?.avg_pln ? `<div class="m-price">~${Math.round(mp.avg_pln)} zł</div>` : ''}</td>`;
@@ -495,7 +553,7 @@ function renderMatrixDetail() {
   const url = normalizeUrl(mp?.url) || googleFlightsUrl(d, {month: m, airport: mp?.airport, stops: mp?.stops});
   box.hidden = false;
   box.innerHTML = `<div>
-    <b>${esc(d.name)} · ${MONTHS_FULL[m - 1]} ${year}</b>
+    <b><span class="flag">${esc(destFlag(d))}</span>${esc(d.name)} · ${MONTHS_FULL[m - 1]} ${year}</b>
     <span class="badge ${{good:'b-good',shoulder:'b-warn',avoid:'b-bad',none:'b-info'}[st]}">${{good:'Dobry sezon',shoulder:'Okres przejściowy',avoid:'Unikać',none:'Brak klasyfikacji'}[st]}</span>
     ${isPrio ? '<span class="badge b-info">★ priorytet skanu 1×/dzień</span>' : ''}
     <div class="small muted" style="margin-top:4px">
@@ -582,9 +640,14 @@ function liveSearchHTML(d, wins) {
 }
 function renderCards() {
   const list = visible(), bset = blockedSet(allBlocks());
+  const titleEl = $('#cardsTitle'), toggleBtn = $('#toggleAllBtn');
+  if (titleEl) titleEl.textContent = `Kierunki (${list.length})`;
+  const mostlyMin = list.length > 0 && list.filter(d => collapsedCards.has(d.id)).length >= Math.ceil(list.length / 2);
+  if (toggleBtn) toggleBtn.textContent = mostlyMin ? '↕ Rozwiń wszystkie' : '↕ Zwiń wszystkie';
   if (!list.length) { $('#cards').innerHTML = '<div class="glass empty" style="grid-column:1/-1">Brak destynacji. Dodaj nową lub zmień filtry.</div>'; return; }
   $('#cards').innerHTML = list.map(d => {
     const f = d.flights, wins = freeWindows(d, bset), bm = bestMetrics(d);
+    const fl = destFlag(d), isMin = collapsedCards.has(d.id);
     const prioLabel = (d.priority_months || []).map(m => MONTHS[m - 1]).join(', ') || '—';
     const wxOpen = openAcc.has(d.id + ':wx');
     const liveOpen = openAcc.has(d.id + ':live');
@@ -601,11 +664,28 @@ function renderCards() {
     const prioWx = wx && !wx.error && d.priority_months?.[0] && wx.months?.[d.priority_months[0]]
       ? `${MONTHS[d.priority_months[0] - 1]}: ${wx.months[d.priority_months[0]].dayMax.toFixed(0)}°C, ☀ ${wx.months[d.priority_months[0]].sunHrs.toFixed(0)}h`
       : `narzut podróży: ${d.travel_overhead_days} d`;
+    const headHTML = `<div class="card-head">
+      <button type="button" class="card-title-btn" data-action="toggle-min" data-id="${esc(d.id)}" title="${isMin ? 'Rozwiń kierunek' : 'Zwiń kierunek'}">
+        <div><h3><span class="flag">${esc(fl)}</span>${esc(d.name)}</h3><span class="muted small">${esc(d.region)} · ${d.weather_coords ? esc(d.weather_coords.city || '') : ''}${destIata(d) ? ' · ' + esc(destIata(d)) : ''} · ${d.trip_length_days.min}–${d.trip_length_days.max} dni</span></div>
+      </button>
+      <div class="card-head-right">
+        <select class="status-sel ${STATUS_CLS[d.status] || 'b-info'}" data-status-id="${esc(d.id)}" aria-label="Status kierunku">${STATUSES.map(s => `<option value="${esc(s)}" ${s === d.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+        <button type="button" class="pill small min-btn" data-action="toggle-min" data-id="${esc(d.id)}" aria-label="${isMin ? 'Rozwiń' : 'Zwiń'}" title="${isMin ? 'Rozwiń' : 'Zwiń'}">${isMin ? '▸' : '▾'}</button>
+      </div>
+    </div>`;
+    if (isMin) {
+      return `<article class="glass card is-min" data-id="${esc(d.id)}">
+      ${headHTML}
+      <div class="min-summary">
+        <span class="badge ${priceTone(d, bm.flightPln)}">✈ ${fmt(bm.flightPln)}</span>
+        <span class="badge b-info">całość ${fmt(bm.totalPln)}</span>
+        <span class="badge b-info">★ ${esc(prioLabel)}</span>
+        ${wx && !wx.error && d.priority_months?.[0] && wx.months?.[d.priority_months[0]] ? `<span class="badge b-info">🌤 ${esc(prioWx)}</span>` : ''}
+      </div>
+      </article>`;
+    }
     return `<article class="glass card" data-id="${esc(d.id)}">
-    <div class="card-head">
-      <div><h3>${esc(d.name)}</h3><span class="muted small">${esc(d.region)} · ${d.weather_coords ? esc(d.weather_coords.city || '') : ''}${destIata(d) ? ' · ' + esc(destIata(d)) : ''} · ${d.trip_length_days.min}–${d.trip_length_days.max} dni</span></div>
-      <select class="status-sel ${STATUS_CLS[d.status] || 'b-info'}" data-status-id="${esc(d.id)}" aria-label="Status kierunku">${STATUSES.map(s => `<option value="${esc(s)}" ${s === d.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
-    </div>
+    ${headHTML}
     <div class="kpi-grid">
       <div class="kpi"><span class="kpi-lbl">Najlepszy lot</span><span class="kpi-val">${fmt(bm.flightPln)}</span><span class="kpi-sub">${esc(dealHint)}</span></div>
       <div class="kpi"><span class="kpi-lbl">Szac. całość / os.</span><span class="kpi-val">${fmt(bm.totalPln)}</span><span class="kpi-sub">${esc(budgetSub)}</span></div>
@@ -665,13 +745,14 @@ function openModal(d) {
   const pmSel = (name, val) => `<select name="${name}"><option value="">—</option>${MONTHS_FULL.map((m, i) => `<option value="${i + 1}" ${val === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select>`;
   const sel = m => `<label>${MONTHS[m - 1]}<select name="m${m}">${[['', '—'], ['good', 'dobry'], ['shoulder', 'przejściowy'], ['avoid', 'unikać']].map(o => `<option value="${o[0]}" ${monthStatus(d, m) === (o[0] || 'none') ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>`;
   $('#modalRoot').innerHTML = `<div class="modal-bg"><form class="glass modal form" id="destForm" data-new="${isNew}" data-id="${esc(d.id)}" style="display:block">
-  <h2>${isNew ? 'Nowa destynacja' : 'Edytuj: ' + esc(d.name)}</h2><div class="form">
-  ${field('Nazwa', 'name', d.name, 'text', 'required placeholder="np. Japonia – Tokio"')}${field('Region', 'region', d.region, 'text', 'list="regions" required placeholder="np. Azja"')}
+  <h2>${isNew ? 'Nowa destynacja' : `${esc(destFlag(d))} Edytuj: ` + esc(d.name)}</h2><div class="form">
+  ${field('Nazwa', 'name', d.name, 'text', 'required placeholder="np. Japonia – Tokio"')}${field('Flaga (auto)', 'flag', d.flag || '', 'text', 'placeholder="auto, np. 🇯🇵"')}
+  ${field('Region', 'region', d.region, 'text', 'list="regions" required placeholder="np. Azja"')}
   <label>Status<select name="status">${STATUSES.map(s => `<option ${s === d.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
   ${field('Miasto (do pogody)', 'city', co.city, 'text', 'placeholder="np. Tokio"')}
   ${field('Szer. geogr. (auto)', 'lat', co.lat, 'number', 'step="any" placeholder="auto"')}
   ${field('Dł. geogr. (auto)', 'lon', co.lon, 'number', 'step="any" placeholder="auto"')}
-  <div class="wide row-btns"><button type="button" class="pill small" data-action="auto-geo">📍 Auto-uzupełnij współrzędne i kod lotniska (IATA)</button></div>
+  <div class="wide row-btns"><button type="button" class="pill small" data-action="auto-geo">📍 Auto-uzupełnij współrzędne, flagę i IATA</button></div>
   <label>★ Priorytetowy mies. 1 (skan 1×/dzień)${pmSel('pm1', pm[0])}</label>
   <label>★ Priorytetowy mies. 2 (skan 1×/dzień)${pmSel('pm2', pm[1])}</label>
   <div class="mgrid">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(sel).join('')}</div>
@@ -695,6 +776,8 @@ async function autoFillModalGeo(form, silent = false) {
   if (!q) { if (!silent) toast('Wpisz najpierw nazwę lub miasto'); return; }
   const guessed = guessIata(form.elements.city.value, form.elements.name.value);
   if (guessed && !form.elements.iata.value.trim()) form.elements.iata.value = guessed;
+  const gFlag = guessFlag(form.elements.name.value, form.elements.city.value);
+  if (gFlag !== '🌍' && (!form.elements.flag.value.trim() || form.elements.flag.value.trim() === '🌍')) form.elements.flag.value = gFlag;
   try {
     const hit = await geocodePlace(q);
     if (hit) {
@@ -703,17 +786,19 @@ async function autoFillModalGeo(form, silent = false) {
       form.elements.lon.value = Number(hit.longitude.toFixed(4));
       const g2 = guessIata(hit.name, hit.country, form.elements.name.value);
       if (g2 && !form.elements.iata.value.trim()) form.elements.iata.value = g2;
-      if (!silent) toast(`Uzupełniono: ${hit.name} (${hit.latitude.toFixed(2)}, ${hit.longitude.toFixed(2)})`);
+      const ccFlag = countryCodeToFlag(hit.country_code);
+      if (ccFlag && (!form.elements.flag.value.trim() || form.elements.flag.value.trim() === '🌍')) form.elements.flag.value = ccFlag;
+      if (!silent) toast(`Uzupełniono: ${ccFlag || gFlag} ${hit.name} (${hit.latitude.toFixed(2)}, ${hit.longitude.toFixed(2)})`);
     } else if (!silent) toast('Nie znaleziono współrzędnych dla: ' + q);
   } catch { if (!silent) toast('Brak połączenia z geokoderem Open-Meteo'); }
 }
 async function saveModal(form) {
   const g = n => form.elements[n].value, isNew = form.dataset.new === 'true';
-  if (num(g('lat')) == null || num(g('lon')) == null || !g('iata').trim()) {
+  if (num(g('lat')) == null || num(g('lon')) == null || !g('iata').trim() || !g('flag').trim() || g('flag').trim() === '🌍') {
     await autoFillModalGeo(form, true);
   }
   let d = isNew ? normalize({destinations: [{}]}).destinations[0] : state.destinations.find(x => x.id === form.dataset.id);
-  d.name = g('name').trim(); d.region = g('region').trim(); d.status = g('status');
+  d.name = g('name').trim(); d.flag = g('flag').trim() || guessFlag(d.name, g('city')); d.region = g('region').trim(); d.status = g('status');
   const lat = num(g('lat')), lon = num(g('lon'));
   d.weather_coords = lat != null && lon != null ? {lat, lon, city: g('city').trim() || d.name} : null;
   d.good_months = []; d.shoulder_months = []; d.avoid_months = [];
@@ -852,7 +937,7 @@ function buildTextSummary() {
   state.destinations.forEach(d => {
     const offers = d.flights.saved_offers;
     if (!offers.length && d.status !== 'Top 2' && d.status !== 'Zarezerwowane') return;
-    lines.push(`• ${d.name} [${d.status}]`);
+    lines.push(`• ${destFlag(d)} ${d.name} [${d.status}]`);
     offers.forEach(o => {
       const e = evalOffer(d, o);
       lines.push(`  - ${dpl(o.depart_date)} → ${dpl(o.return_date)} (${o.airport || '—'}, ${o.airline || '—'}): ${fmt(o.price_pln)} | całk. ~${fmt(e.total)}/os.${o.link ? ' | ' + o.link : ''}`);
@@ -872,6 +957,39 @@ async function copyText(text, okMsg) {
   }
 }
 const DEFAULT_PUBLIC_URL = 'https://mordarskifilip-coder.github.io/travel-dashboard/';
+function openToolsModal() {
+  const gcalSynced = state.meta.calendar_synced_at;
+  const gcalCount = (state.meta.calendar_blocks_synced || []).length;
+  $('#modalRoot').innerHTML = `<div class="modal-bg"><div class="glass modal share-box">
+    <h2>⚙ Dane, kalendarz i kopia zapasowa</h2>
+    <div class="tools-grid">
+      <div class="tool-tile">
+        <b>📅 Google Calendar</b>
+        <small>${gcalSynced ? `Ostatnia synchronizacja: ${dtpl(gcalSynced)} (${gcalCount} blokad).` : 'Automatycznie pobiera zajęte dni z Twojego i współdzielonego kalendarza (bez ujawniania tytułów).'}</small>
+        <button type="button" class="pill small primary" data-action="copy-gcal-sync">🤖 Synchronizuj przez agenta</button>
+      </div>
+      <div class="tool-tile">
+        <b>📂 Pliki kalendarza .ics</b>
+        <small>Wgrane pliki (${icsEvents.length} blokad) zostają wyłącznie w Twojej przeglądarce.</small>
+        <button type="button" class="pill small" data-action="trigger-ics">Wgraj pliki .ics</button>
+      </div>
+      <div class="tool-tile">
+        <b>💾 Eksport / Import JSON</b>
+        <small>Zapisz kopię wszystkich zmian lub wczytaj plik <code>destinations.json</code>.</small>
+        <div class="row-btns">
+          <button type="button" class="pill small" data-action="export">Eksportuj JSON</button>
+          <button type="button" class="pill small" data-action="trigger-import">Importuj JSON</button>
+        </div>
+      </div>
+      <div class="tool-tile">
+        <b>↺ Reset danych lokalnych</b>
+        <small>Przywraca stan z pliku <code>destinations.json</code> (czyści lokalne edycje z przeglądarki).</small>
+        <button type="button" class="pill small danger" data-action="reset">Resetuj do pliku</button>
+      </div>
+    </div>
+    <div class="modal-foot"><button type="button" class="pill" data-action="close-modal">Zamknij</button></div>
+  </div></div>`;
+}
 async function openShareModal() {
   const local = isLocalOrigin();
   const savedPub = localStorage.getItem(PUB_KEY) || DEFAULT_PUBLIC_URL;
@@ -930,6 +1048,26 @@ document.addEventListener('click', async ev => {
   switch (a) {
     case 'theme': { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; setTheme(n); break; }
     case 'mtab': setMobileTab(t.dataset.tab); break;
+    case 'tools': openToolsModal(); break;
+    case 'trigger-ics': $('#modalRoot').innerHTML = ''; $('#icsInput').click(); break;
+    case 'trigger-import': $('#modalRoot').innerHTML = ''; $('#importInput').click(); break;
+    case 'copy-gcal-sync':
+      copyText('Zsynchronizuj moje zajęte terminy z Google Calendar (mój kalendarz i współdzielony z Olą) na rok ' + year + ' i zapisz zanonimizowane blokady dat w destinations.json, data.js oraz na GitHub Pages.', 'Skopiowano zlecenie synchronizacji Google Calendar — wklej w czacie');
+      break;
+    case 'toggle-min': {
+      if (collapsedCards.has(id)) collapsedCards.delete(id); else collapsedCards.add(id);
+      save(COLLAPSED_KEY, [...collapsedCards]);
+      renderCards();
+      break;
+    }
+    case 'toggle-all-cards': {
+      const list = visible();
+      const mostlyMin = list.length > 0 && list.filter(x => collapsedCards.has(x.id)).length >= Math.ceil(list.length / 2);
+      list.forEach(x => mostlyMin ? collapsedCards.delete(x.id) : collapsedCards.add(x.id));
+      save(COLLAPSED_KEY, [...collapsedCards]);
+      renderCards();
+      break;
+    }
     case 'matrix-cell': {
       const m = +t.dataset.m;
       selectedCell = (selectedCell && selectedCell.id === id && selectedCell.m === m) ? null : {id, m};
@@ -1045,6 +1183,7 @@ document.addEventListener('change', ev => {
 });
 document.addEventListener('toggle', ev => {
   const det = ev.target;
+  if (det?.id === 'calDetails') { calPanelOpen = det.open; return; }
   if (det?.matches?.('details[data-acc]')) {
     if (det.open) openAcc.add(det.dataset.acc); else openAcc.delete(det.dataset.acc);
   }
@@ -1069,6 +1208,7 @@ function setTheme(t) { document.documentElement.dataset.theme = t; localStorage.
 function setMobileTab(tab) {
   document.body.dataset.mobileTab = tab;
   document.querySelectorAll('.dock-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  if (tab === 'calendars') renderCal();
   window.scrollTo({top: 0, behavior: 'smooth'});
 }
 function updateFilterDot() {
@@ -1083,9 +1223,15 @@ function mergeFileRadar(localState, fileState) {
     localState.meta.departure_airports = clone(fileState.meta.departure_airports);
     updated = true;
   }
+  if (fileState.meta?.calendar_synced_at && fileState.meta.calendar_synced_at !== localState.meta.calendar_synced_at) {
+    localState.meta.calendar_synced_at = fileState.meta.calendar_synced_at;
+    localState.meta.calendar_blocks_synced = clone(fileState.meta.calendar_blocks_synced || []);
+    updated = true;
+  }
   (fileState.destinations || []).forEach(fd => {
     const ld = localState.destinations.find(x => x.id === fd.id);
     if (!ld) return;
+    if (fd.flag && (!ld.flag || ld.flag === '🌍')) { ld.flag = fd.flag; updated = true; }
     // Strip legacy QA test entries if any remain
     const beforeLen = ld.flights.saved_offers.length;
     ld.flights.saved_offers = ld.flights.saved_offers.filter(o => !(
