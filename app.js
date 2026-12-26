@@ -330,9 +330,15 @@ async function handleICS(files) {
   renderAll(); toast(`Wczytano ${files.length} plik(ów) .ics, ${added} blokad`);
 }
 function allBlocks() {
-  const b = (state.meta.calendar_blocks_synced || []).map(m => ({start: m.start, end: m.end || m.start, reason: m.reason || 'Zajęte (Kalendarz)', source: m.source || 'Google Calendar'}));
-  icsEvents.forEach(e => b.push({start: e.start, end: e.end, reason: e.summary || '(bez tytułu)', source: e.cal}));
-  state.meta.blocked_dates_manual.forEach(m => b.push({start: m.start, end: m.end || m.start, reason: m.reason || 'Blokada', source: 'ręczna'}));
+  const seen = new Set(), b = [];
+  const push = item => {
+    const k = `${item.start}|${item.end}`;
+    if (seen.has(k)) return;
+    seen.add(k); b.push(item);
+  };
+  (state.meta.calendar_blocks_synced || []).forEach(m => push({start: m.start, end: m.end || m.start, reason: m.reason || 'Zajęte (Kalendarz)', source: m.source || 'Google Calendar'}));
+  icsEvents.forEach(e => push({start: e.start, end: e.end, reason: e.summary || '(bez tytułu)', source: e.cal}));
+  state.meta.blocked_dates_manual.forEach(m => push({start: m.start, end: m.end || m.start, reason: m.reason || 'Blokada', source: 'ręczna'}));
   return b;
 }
 const overlaps = (a1, a2, bs) => bs.filter(b => toDay(a1) <= toDay(b.end) && toDay(a2) >= toDay(b.start));
