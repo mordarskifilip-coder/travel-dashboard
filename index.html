@@ -16,13 +16,12 @@
   <header class="glass topbar">
     <div class="brand"><span class="logo">✈</span><div><h1>Planer podróży</h1><small id="subtitle"></small></div></div>
     <div class="actions">
-      <button class="pill primary" data-action="add-dest">+ Dodaj destynację</button>
-      <button class="pill share-btn" data-action="share">🔗 Udostępnij link</button>
-      <label class="pill file-btn">Wgraj .ics<input type="file" id="icsInput" accept=".ics,text/calendar" multiple hidden></label>
-      <button class="pill" data-action="export">Eksportuj JSON</button>
-      <label class="pill file-btn">Importuj JSON<input type="file" id="importInput" accept=".json,application/json" hidden></label>
-      <button class="pill danger" data-action="reset">Resetuj do pliku</button>
+      <button class="pill primary" data-action="add-dest">+ Dodaj</button>
+      <button class="pill share-btn" data-action="share">🔗 Udostępnij</button>
+      <button class="pill" data-action="tools" title="Import, eksport JSON, pliki .ics, reset">⚙ Dane</button>
       <button class="pill icon" data-action="theme" id="themeBtn" aria-label="Przełącz motyw">🌙</button>
+      <input type="file" id="icsInput" accept=".ics,text/calendar" multiple hidden>
+      <input type="file" id="importInput" accept=".json,application/json" hidden>
     </div>
   </header>
 
@@ -49,6 +48,10 @@
     <div class="table-wrap"><table id="matrix"></table></div>
     <div id="matrixDetail" class="matrix-detail" hidden></div>
   </section>
+  <div class="cards-bar" data-mtab="cards">
+    <h2 id="cardsTitle">Kierunki</h2>
+    <button type="button" class="pill small" id="toggleAllBtn" data-action="toggle-all-cards">↕ Zwiń wszystkie</button>
+  </div>
   <section id="cards" class="cards" data-mtab="cards"></section>
 </div>
 <nav class="glass mobile-dock" id="mobileDock" aria-label="Nawigacja mobilna">
