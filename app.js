@@ -1,6 +1,7 @@
 (() => {
 'use strict';
-const KEY = 'traveldash.state.v1', ICS_KEY = 'traveldash.ics.v1', WX_KEY = 'traveldash.weather.v3', THEME_KEY = 'traveldash.theme', YEAR_KEY = 'traveldash.year', PUB_KEY = 'traveldash.publicUrl', COLLAPSED_KEY = 'traveldash.collapsed.v1';
+const KEY = 'traveldash.state.v1', ICS_KEY = 'traveldash.ics.v1', WX_KEY = 'traveldash.weather.v3', THEME_KEY = 'traveldash.theme', YEAR_KEY = 'traveldash.year', PUB_KEY = 'traveldash.publicUrl', COLLAPSED_KEY = 'traveldash.collapsed.v1', TRIP_LEN_KEY = 'traveldash.tripLen.v1';
+const TRIP_OPTS = [7, 10, 15, 20];
 const MONTHS = ['Sty','Lut','Mar','Kwi','Maj','Cze','Lip','Sie','Wrz','Paź','Lis','Gru'];
 const MONTHS_FULL = ['Styczeń','Luty','Marzec','Kwiecień','Maj','Czerwiec','Lipiec','Sierpień','Wrzesień','Październik','Listopad','Grudzień'];
 const STEMS = ['stycz','lut','mar','kwie','maj','czerw','lip','sierp','wrze','paźdz','listop','grud'];
@@ -108,6 +109,12 @@ let state = null;
 let icsEvents = load(ICS_KEY, []);
 let wxCache = load(WX_KEY, {});
 let year = +load(YEAR_KEY, 2027);
+let tripMaxDays = TRIP_OPTS.includes(+load(TRIP_LEN_KEY, 15)) ? +load(TRIP_LEN_KEY, 15) : 15;
+const tripFit = d => {
+  const min = d.trip_length_days?.min || 7, max = d.trip_length_days?.max || min;
+  const fits = tripMaxDays >= min;
+  return {min, max, fits, targetDays: fits ? Math.min(tripMaxDays, max) : min};
+};
 const collapsedCards = new Set(load(COLLAPSED_KEY, []));
 const openForms = new Set(), wxLoading = new Set(), editingOffers = new Map(), searchPrefs = new Map(), prefillOffers = new Map(), openAcc = new Set();
 let calPanelOpen = false;
@@ -156,7 +163,7 @@ function buildTfsUrl(from, to, depart, ret, stops) {
   return `https://www.google.com/travel/flights/search?tfs=${b64uEncode(buf)}&tfu=EgYIABAAGAA&hl=pl&curr=PLN`;
 }
 function sampleDatesForMonth(d, m) {
-  const len = Math.max(1, (d.trip_length_days?.min || 7) - 1);
+  const len = Math.max(1, tripFit(d).targetDays - 1);
   const mStart = Math.max(toDay(`${year}-${pad(m)}-01`), toDay(todayISO()) + 1);
   const mEnd = toDay(`${year}-${pad(m)}-${pad(daysInYearMonth(year, m))}`);
   const bset = state ? blockedSet(allBlocks()) : new Set();
@@ -344,10 +351,12 @@ function allBlocks() {
 const overlaps = (a1, a2, bs) => bs.filter(b => toDay(a1) <= toDay(b.end) && toDay(a2) >= toDay(b.start));
 function blockedSet(bs) { const s = new Set(); bs.forEach(b => { for (let d = toDay(b.start); d <= toDay(b.end); d++) s.add(d); }); return s; }
 function freeWindows(d, bset) {
+  const tf = tripFit(d);
+  if (!tf.fits) return [];
   const from = Math.max(toDay(`${year}-01-01`), toDay(todayISO()) + 1), to = toDay(`${year}-12-31`);
   const hset = holidayHardBlockedSet(d, year);
   const out = []; let s = null;
-  const flush = e => { if (s != null && e - s + 1 >= d.trip_length_days.min) out.push({s, e}); s = null; };
+  const flush = e => { if (s != null && e - s + 1 >= tf.min) out.push({s, e}); s = null; };
   for (let x = from; x <= to + 1; x++) {
     const ok = x <= to && !bset.has(x) && !hset.has(x) && monthStatus(d, monthOf(fromDay(x))) !== 'avoid';
     if (ok) { if (s == null) s = x; } else flush(x - 1);
@@ -359,7 +368,7 @@ function getSearchPref(d, wins) {
     const prioSet = new Set(d.priority_months || []);
     const prioWin = wins?.find(w => prioSet.has(monthOf(fromDay(w.s))));
     const goodWin = prioWin || wins?.find(w => monthStatus(d, monthOf(fromDay(w.s))) === 'good') || wins?.[0];
-    const len = Math.max(1, (d.trip_length_days?.min || 7) - 1);
+    const len = Math.max(1, tripFit(d).targetDays - 1);
     const dep = goodWin ? fromDay(goodWin.s) : sampleDatesForMonth(d, d.priority_months?.[0] || d.good_months?.[0] || 5).depart;
     const retDay = goodWin ? Math.min(goodWin.e, goodWin.s + len) : toDay(dep) + len;
     const defAirport = (d.region === 'Europa' ? 'KRK' : 'WAW');
@@ -391,19 +400,25 @@ function stayCostForDays(d, days) {
   };
 }
 function bestMetrics(d) {
-  const f = d.flights;
+  const f = d.flights, tf = tripFit(d);
   const radarMins = Object.values(f.monthly_prices || {}).map(x => x.min_pln || x.avg_pln).filter(x => x != null);
   const radarMin = radarMins.length ? Math.min(...radarMins) : null;
   if (f.saved_offers.length) {
     const evals = f.saved_offers.map(o => ({o, e: evalOffer(d, o)})).sort((a, b) => a.o.price_pln - b.o.price_pln);
-    const best = evals[0];
-    return {flightPln: best.o.price_pln, radarMin, totalPln: best.e.total, perDayPln: best.e.perDay, days: best.e.days, real: best.e.real, fromOffer: true};
+    const fitEval = evals.find(x => x.e.days <= tripMaxDays);
+    if (fitEval) {
+      return {flightPln: fitEval.o.price_pln, radarMin, totalPln: fitEval.e.total, perDayPln: fitEval.e.perDay, days: fitEval.e.days, real: fitEval.e.real, fromOffer: true};
+    }
+    // Saved offer is longer than chosen tripMaxDays — estimate cost for targetDays using the cheapest flight price
+    const bestFlight = evals[0].o.price_pln;
+    const sc = stayCostForDays(d, tf.targetDays);
+    const totalPln = bestFlight + sc.stay;
+    return {flightPln: bestFlight, radarMin, totalPln, perDayPln: totalPln / sc.real, days: tf.targetDays, real: sc.real, fromOffer: false};
   }
-  const days = d.trip_length_days.min;
-  const sc = stayCostForDays(d, days);
+  const sc = stayCostForDays(d, tf.targetDays);
   const estFlight = radarMin ?? f.typical_price_pln;
   const totalPln = estFlight != null ? estFlight + sc.stay : null;
-  return {flightPln: radarMin, radarMin, totalPln, perDayPln: totalPln != null ? totalPln / sc.real : null, days, real: sc.real, fromOffer: false};
+  return {flightPln: radarMin, radarMin, totalPln, perDayPln: totalPln != null ? totalPln / sc.real : null, days: tf.targetDays, real: sc.real, fromOffer: false};
 }
 function evalOffer(d, o) {
   const f = d.flights, flags = [];
@@ -437,6 +452,7 @@ function evalOffer(d, o) {
   });
 
   if (f.max_stops != null && o.stops > f.max_stops) flags.push(['b-warn', `⚠ przesiadki > ${f.max_stops}`]);
+  if (days > tripMaxDays) flags.push(['b-danger', `⏳ ${days} dni > filtr (do ${tripMaxDays} dni)`]);
   if (days < d.trip_length_days.min || days > d.trip_length_days.max) flags.push(['b-warn', `⚠ ${days} dni (plan: ${d.trip_length_days.min}–${d.trip_length_days.max})`]);
   if (d.max_total_budget_pln_per_person && total > d.max_total_budget_pln_per_person) flags.push(['b-danger', '⚠ ponad budżet ' + fmt(d.max_total_budget_pln_per_person)]);
   if (f.checked_bag_included && /osobisty|pod fotel|bez bagażu/i.test(o.note || '')) flags.push(['b-warn', '🧳 dolicz bagaż rejestrowany']);
@@ -449,7 +465,7 @@ function recalcFlights(d) {
 }
 
 /* ---------- Render ---------- */
-function renderAll() { renderShareBanner(); renderFilters(); renderCal(); renderMatrix(); renderCards(); $('#subtitle').textContent = `${state.destinations.length} destynacji · lotniska: ${(state.meta.departure_airports || []).join(', ')} · akt. ${dpl(state.meta.last_updated || '')}`; }
+function renderAll() { renderShareBanner(); renderFilters(); renderCal(); renderMatrix(); renderCards(); $('#subtitle').textContent = `${state.destinations.length} destynacji · wyjazd: do ${tripMaxDays} dni · lotniska: ${(state.meta.departure_airports || []).join(', ')} · akt. ${dpl(state.meta.last_updated || '')}`; }
 function renderShareBanner() {
   const el = $('#shareBanner');
   if (!sharedPreview) { el.hidden = true; el.innerHTML = ''; return; }
@@ -466,24 +482,25 @@ function renderFilters() {
   $('#fMonth').innerHTML = '<option value="">Dowolny</option>' + MONTHS_FULL.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
   $('#fStatus').value = keep.s; $('#fRegion').value = keep.r; $('#fMonth').value = keep.m;
   if ($('#fSort')) $('#fSort').value = keep.sort;
+  if ($('#fTripLen')) $('#fTripLen').value = String(tripMaxDays);
   $('#fYear').value = year;
 }
 function visible() {
   const q = filters.q.toLowerCase();
-  const arr = state.destinations.filter(d => (!filters.status || d.status === filters.status) && (!filters.region || d.region === filters.region)
+  let arr = state.destinations.filter(d => (!filters.status || d.status === filters.status) && (!filters.region || d.region === filters.region)
     && (!filters.month || monthStatus(d, +filters.month) === 'good' || monthStatus(d, +filters.month) === 'shoulder')
     && (!q || (d.name + ' ' + d.notes + ' ' + d.region + ' ' + destIata(d)).toLowerCase().includes(q)));
   if (filters.sort === 'deal') {
-    return arr.slice().sort((a, b) => {
+    arr = arr.slice().sort((a, b) => {
       const ma = bestMetrics(a), mb = bestMetrics(b);
       const ra = (ma.flightPln != null && a.flights.target_deal_pln) ? ma.flightPln / a.flights.target_deal_pln : 99;
       const rb = (mb.flightPln != null && b.flights.target_deal_pln) ? mb.flightPln / b.flights.target_deal_pln : 99;
       return ra - rb;
     });
-  }
-  if (filters.sort === 'total') return arr.slice().sort((a, b) => (bestMetrics(a).totalPln ?? 1e9) - (bestMetrics(b).totalPln ?? 1e9));
-  if (filters.sort === 'perday') return arr.slice().sort((a, b) => (bestMetrics(a).perDayPln ?? 1e9) - (bestMetrics(b).perDayPln ?? 1e9));
-  return arr;
+  } else if (filters.sort === 'total') arr = arr.slice().sort((a, b) => (bestMetrics(a).totalPln ?? 1e9) - (bestMetrics(b).totalPln ?? 1e9));
+  else if (filters.sort === 'perday') arr = arr.slice().sort((a, b) => (bestMetrics(a).perDayPln ?? 1e9) - (bestMetrics(b).perDayPln ?? 1e9));
+  // Keep destinations fitting selected tripMaxDays at the top
+  return arr.slice().sort((a, b) => Number(tripFit(b).fits) - Number(tripFit(a).fits));
 }
 function renderCal() {
   const bs = allBlocks(), cals = state.meta.calendars;
@@ -522,13 +539,13 @@ function renderCal() {
 }
 function renderMatrix() {
   const list = visible(), bs = allBlocks(), bset = blockedSet(bs), fm = +filters.month;
-  $('#legend').innerHTML = `<span class="badge b-good">Dobry</span><span class="badge b-warn">Przejściowy</span><span class="badge b-bad">Unikać</span><span class="badge b-info">★ 2 priorytetowe mies. (skan 1×/dzień)</span><span class="badge b-danger">🔒N = blokady (${year})</span><span class="badge b-info">⚠ święto | ◎ wolne okno</span>`;
+  $('#legend').innerHTML = `<span class="badge b-good">🟢 Dobry</span><span class="badge b-warn">🟡 Przejściowy</span><span class="badge b-bad">🔴 Unikać</span><span class="badge b-info">★ priorytet (1×/dzień)</span><span class="badge b-danger">🔒N = blokady (${year})</span><span class="badge b-info">⚠ święto | ◎ wolne okno (do ${tripMaxDays} d)</span>`;
   let h = '<thead><tr><th></th>' + MONTHS.map((m, i) => `<th class="${fm === i + 1 ? 'hl' : ''}">${m}</th>`).join('') + '</tr></thead><tbody>';
   if (!list.length) h += '<tr><td colspan="13" class="empty">Brak destynacji spełniających filtry.</td></tr>';
   list.forEach(d => {
-    const wins = freeWindows(d, bset);
+    const tf = tripFit(d), wins = freeWindows(d, bset);
     const winMonths = new Set(); wins.forEach(w => { for (let x = w.s; x <= w.e; x++) winMonths.add(monthOf(fromDay(x))); });
-    h += `<tr><td class="dn"><span class="flag">${esc(destFlag(d))}</span>${esc(d.name)}</td>`;
+    h += `<tr class="${tf.fits ? '' : 'is-unfit'}"><td class="dn"><span class="flag">${esc(destFlag(d))}</span>${esc(d.name)}${tf.fits ? '' : `<span class="dn-sub">⏳ min. ${tf.min} dni</span>`}</td>`;
     for (let m = 1; m <= 12; m++) {
       const st = monthStatus(d, m); const hol = d.avoid_holidays.filter(x => holidayMonths(x).includes(m));
       const isPrio = (d.priority_months || []).includes(m);
@@ -652,8 +669,9 @@ function renderCards() {
   if (toggleBtn) toggleBtn.textContent = mostlyMin ? '↕ Rozwiń wszystkie' : '↕ Zwiń wszystkie';
   if (!list.length) { $('#cards').innerHTML = '<div class="glass empty" style="grid-column:1/-1">Brak destynacji. Dodaj nową lub zmień filtry.</div>'; return; }
   $('#cards').innerHTML = list.map(d => {
-    const f = d.flights, wins = freeWindows(d, bset), bm = bestMetrics(d);
+    const f = d.flights, tf = tripFit(d), wins = freeWindows(d, bset), bm = bestMetrics(d);
     const fl = destFlag(d), isMin = collapsedCards.has(d.id);
+    const unfitBadge = tf.fits ? '' : `<span class="badge b-danger">⏳ Za krótki wyjazd (min. ${tf.min} dni · wybrano: do ${tripMaxDays})</span>`;
     const prioLabel = (d.priority_months || []).map(m => MONTHS[m - 1]).join(', ') || '—';
     const wxOpen = openAcc.has(d.id + ':wx');
     const liveOpen = openAcc.has(d.id + ':live');
@@ -680,18 +698,20 @@ function renderCards() {
       </div>
     </div>`;
     if (isMin) {
-      return `<article class="glass card is-min" data-id="${esc(d.id)}">
+      return `<article class="glass card is-min${tf.fits ? '' : ' is-unfit'}" data-id="${esc(d.id)}">
       ${headHTML}
       <div class="min-summary">
+        ${unfitBadge}
         <span class="badge ${priceTone(d, bm.flightPln)}">✈ ${fmt(bm.flightPln)}</span>
-        <span class="badge b-info">całość ${fmt(bm.totalPln)}</span>
+        <span class="badge b-info">całość ${fmt(bm.totalPln)} (${bm.days} d)</span>
         <span class="badge b-info">★ ${esc(prioLabel)}</span>
         ${wx && !wx.error && d.priority_months?.[0] && wx.months?.[d.priority_months[0]] ? `<span class="badge b-info">🌤 ${esc(prioWx)}</span>` : ''}
       </div>
       </article>`;
     }
-    return `<article class="glass card" data-id="${esc(d.id)}">
+    return `<article class="glass card${tf.fits ? '' : ' is-unfit'}" data-id="${esc(d.id)}">
     ${headHTML}
+    ${unfitBadge ? `<div>${unfitBadge}</div>` : ''}
     <div class="kpi-grid">
       <div class="kpi"><span class="kpi-lbl">Najlepszy lot</span><span class="kpi-val">${fmt(bm.flightPln)}</span><span class="kpi-sub">${esc(dealHint)}</span></div>
       <div class="kpi"><span class="kpi-lbl">Szac. całość / os.</span><span class="kpi-val">${fmt(bm.totalPln)}</span><span class="kpi-sub">${esc(budgetSub)}</span></div>
@@ -933,7 +953,7 @@ function buildBaseUrl(customBase) {
   return location.href.split('#')[0];
 }
 async function generateShareUrl(includeIcs, customBase) {
-  const payload = {v: 1, at: todayISO(), year, state};
+  const payload = {v: 1, at: todayISO(), year, tripMaxDays, state};
   if (includeIcs && icsEvents.length) payload.ics = icsEvents;
   const token = await encodeShare(payload);
   return `${buildBaseUrl(customBase)}#share=${token}`;
@@ -1034,6 +1054,7 @@ async function tryLoadFromHash() {
     state = normalize(data.state);
     icsEvents = Array.isArray(data.ics) ? data.ics : load(ICS_KEY, []);
     if (data.year) year = +data.year || year;
+    if (TRIP_OPTS.includes(+data.tripMaxDays)) tripMaxDays = +data.tripMaxDays;
     sharedPreview = true; sharedDirty = false; sharedMeta = {at: data.at || state.meta.last_updated};
     return true;
   } catch (err) {
@@ -1116,19 +1137,19 @@ document.addEventListener('click', async ev => {
       editingOffers.delete(id); prefillOffers.delete(id); openForms.delete(id); renderCards(); break;
     case 'pick-window': {
       const s = +t.dataset.s, e = +t.dataset.e;
-      const len = Math.max(1, (d.trip_length_days?.min || 7) - 1);
+      const len = Math.max(1, tripFit(d).targetDays - 1);
       const pref = getSearchPref(d);
       pref.depart = fromDay(s);
       pref.ret = fromDay(Math.min(e, s + len));
       openAcc.add(d.id + ':live');
       renderCards();
-      toast(`Ustawiono termin ${dpl(pref.depart)} → ${dpl(pref.ret)} dla: ${d.name}`);
+      toast(`Ustawiono termin ${dpl(pref.depart)} → ${dpl(pref.ret)} (${toDay(pref.ret) - toDay(pref.depart) + 1} dni) dla: ${d.name}`);
       break;
     }
     case 'copy-agent-check': {
       const p = getSearchPref(d);
       const stopTxt = p.stops === '0' ? 'bezpośredni (0 przesiadek)' : (p.stops ? `max ${p.stops} przesiadki` : 'dowolna liczba przesiadek');
-      const cmd = `Sprawdź na żywo w Google Flights loty: ${d.name} (${destIata(d)}) z ${p.airport}, termin ${p.depart} → ${p.ret}, ${stopTxt}, i zapisz najlepszą ofertę z bezpośrednim linkiem w destinations.json oraz data.js.`;
+      const cmd = `Sprawdź na żywo w Google Flights loty: ${d.name} (${destIata(d)}) z ${p.airport}, termin ${p.depart} → ${p.ret} (długość do ${tripMaxDays} dni), ${stopTxt}, i zapisz najlepszą ofertę z bezpośrednim linkiem w destinations.json oraz data.js.`;
       copyText(cmd, 'Skopiowano zlecenie dla agenta — wklej w czacie, aby odświeżyć ceny na żywo');
       break;
     }
@@ -1183,7 +1204,7 @@ document.addEventListener('change', ev => {
   const d = state.destinations.find(x => x.id === el.dataset.id); if (!d) return;
   const p = getSearchPref(d);
   p[el.dataset.live] = el.value;
-  if (el.dataset.live === 'depart' && p.ret < p.depart) p.ret = fromDay(toDay(p.depart) + Math.max(1, (d.trip_length_days?.min || 7) - 1));
+  if (el.dataset.live === 'depart' && p.ret < p.depart) p.ret = fromDay(toDay(p.depart) + Math.max(1, tripFit(d).targetDays - 1));
   openAcc.add(d.id + ':live');
   renderCards();
 });
@@ -1209,6 +1230,14 @@ $('#fStatus').addEventListener('change', e => { filters.status = e.target.value;
 $('#fRegion').addEventListener('change', e => { filters.region = e.target.value; updateFilterDot(); renderMatrix(); renderCards(); });
 $('#fMonth').addEventListener('change', e => { filters.month = e.target.value; updateFilterDot(); renderMatrix(); renderCards(); });
 $('#fSort')?.addEventListener('change', e => { filters.sort = e.target.value; renderMatrix(); renderCards(); });
+$('#fTripLen')?.addEventListener('change', e => {
+  const v = +e.target.value;
+  if (!TRIP_OPTS.includes(v)) return;
+  tripMaxDays = v; searchPrefs.clear();
+  if (!sharedPreview) save(TRIP_LEN_KEY, tripMaxDays);
+  renderAll();
+  toast(`Ustawiono długość wyjazdu: do ${tripMaxDays} dni`);
+});
 $('#fYear').addEventListener('change', e => { year = +e.target.value || 2027; searchPrefs.clear(); if (!sharedPreview) save(YEAR_KEY, year); renderAll(); });
 function setTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem(THEME_KEY, t); $('#themeBtn').textContent = t === 'dark' ? '☀️' : '🌙'; }
 function setMobileTab(tab) {
