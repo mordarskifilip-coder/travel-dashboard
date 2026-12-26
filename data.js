@@ -40,6 +40,10 @@ window.DEFAULT_DATA = {
         "end": "2027-03-15",
         "reason": "Wyjazd służbowy (Ola)"
       }
+    ],
+    "calendar_synced_at": null,
+    "calendar_blocks_synced": [
+
     ]
   },
   "destinations": [
@@ -160,7 +164,8 @@ window.DEFAULT_DATA = {
       "priority_months": [
         4,
         5
-      ]
+      ],
+      "flag": "🇰🇷"
     },
     {
       "id": "china",
@@ -283,7 +288,8 @@ window.DEFAULT_DATA = {
       "priority_months": [
         5,
         10
-      ]
+      ],
+      "flag": "🇨🇳"
     },
     {
       "id": "madeira",
@@ -414,7 +420,8 @@ window.DEFAULT_DATA = {
       "priority_months": [
         3,
         4
-      ]
+      ],
+      "flag": "🇵🇹"
     },
     {
       "id": "scotland",
@@ -531,7 +538,8 @@ window.DEFAULT_DATA = {
       "priority_months": [
         5,
         9
-      ]
+      ],
+      "flag": "🏴󠁧󠁢󠁳󠁣󠁴󠁿"
     },
     {
       "id": "usa_nyc",
@@ -664,7 +672,8 @@ window.DEFAULT_DATA = {
       "priority_months": [
         4,
         5
-      ]
+      ],
+      "flag": "🇺🇸"
     },
     {
       "id": "usa_chicago",
@@ -789,7 +798,8 @@ window.DEFAULT_DATA = {
       "priority_months": [
         5,
         9
-      ]
+      ],
+      "flag": "🇺🇸"
     }
   ]
 };
