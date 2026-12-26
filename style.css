@@ -102,7 +102,9 @@ option{background:var(--surface-solid);color:#ffffff}
 table{border-collapse:separate;border-spacing:4px;width:100%;font-variant-numeric:tabular-nums}
 th{font-size:.82rem;color:var(--muted);font-weight:600;padding:5px}
 td.dn{text-align:left;font-weight:600;white-space:nowrap;padding:6px 10px;font-size:.92rem;color:#ffffff}
-td.m{text-align:center;border-radius:12px;min-width:64px;height:50px;font-size:.8rem;font-weight:600;position:relative;cursor:default;border:1px solid transparent;padding:3px}
+td.m{text-align:center;border-radius:12px;min-width:64px;height:50px;font-size:.8rem;font-weight:600;position:relative;cursor:pointer;border:1px solid transparent;padding:3px;transition:transform .14s ease,box-shadow .14s ease}
+td.m:hover{transform:translateY(-1px)}
+td.m.sel{outline:2px solid #ffffff;outline-offset:1px}
 td.m.good{background:var(--good-bg);border-color:var(--good-bd);color:var(--good-fg)}
 td.m.shoulder{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--warn-fg)}
 td.m.avoid{background:var(--bad-bg);border-color:var(--bad-bd);color:var(--bad-fg)}
@@ -214,6 +216,10 @@ details.acc summary:hover{background:rgba(255,255,255,.14)}
 .panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 .mobile-hint{display:none}
 .mobile-dock{display:none}
+.status-sel{border-radius:999px;padding:4px 12px;font-size:.78rem;font-weight:600;cursor:pointer;width:auto;min-height:30px}
+.matrix-detail{margin-top:12px;padding:12px 15px;border-radius:16px;background:var(--subcard);border:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;font-size:.85rem}
+.matrix-detail[hidden]{display:none}
+.wx-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 
 @media(max-width:1024px){
   #matrix th:first-child,#matrix td.dn{position:sticky;left:0;z-index:2;background:var(--surface-solid);border-radius:10px;box-shadow:4px 0 14px rgba(10,20,32,.36)}
@@ -232,6 +238,7 @@ details.acc summary:hover{background:rgba(255,255,255,.14)}
   .actions .pill{flex:0 0 auto;min-height:40px;padding:8px 13px;font-size:.85rem;white-space:nowrap}
   .pill,.win-btn,.radar-chip{min-height:36px}
   input,select,textarea{font-size:16px;min-height:42px;padding:8px 11px;width:100%;max-width:100%}
+  .card-head .status-sel{width:auto;min-height:34px;font-size:.8rem;padding:4px 10px}
   .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px}
   .filters .f-search{grid-column:1/-1}
   .year-in{width:100%}
