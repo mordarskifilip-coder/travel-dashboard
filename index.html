@@ -33,14 +33,21 @@
     <label>Status <select id="fStatus"></select></label>
     <label>Region <select id="fRegion"></select></label>
     <label>Miesiąc <select id="fMonth"></select></label>
+    <label>Sortuj <select id="fSort">
+      <option value="default">Domyślnie</option>
+      <option value="deal">Najbliżej celu lotu (%)</option>
+      <option value="total">Najniższy koszt całk. / os.</option>
+      <option value="perday">Najniższy koszt / dzień</option>
+    </select></label>
     <label>Rok <input type="number" id="fYear" min="2025" max="2035" class="year-in"></label>
   </section>
 
   <section class="glass panel" id="calPanel" data-mtab="calendars"></section>
   <section class="glass panel" id="matrixPanel" data-mtab="matrix">
-    <div class="panel-head"><h2>Matryca 12 miesięcy</h2><span class="mobile-hint small muted">← przesuń tabelę →</span></div>
+    <div class="panel-head"><h2>Matryca 12 miesięcy</h2><span class="small muted">Kliknij dowolną komórkę, aby zobaczyć szczegóły i otworzyć loty</span></div>
     <div class="legend" id="legend"></div>
     <div class="table-wrap"><table id="matrix"></table></div>
+    <div id="matrixDetail" class="matrix-detail" hidden></div>
   </section>
   <section id="cards" class="cards" data-mtab="cards"></section>
 </div>
