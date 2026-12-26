@@ -88,7 +88,7 @@ window.DEFAULT_DATA = {
         "last_checked": "2026-12-26T00:45:00+01:00",
         "saved_offers": [
           {
-            "id": "scan_korea_20261226",
+            "id": "scan_korea_latest",
             "depart_date": "2027-05-18",
             "return_date": "2027-05-30",
             "airport": "KRK",
@@ -207,7 +207,7 @@ window.DEFAULT_DATA = {
         "last_checked": "2026-12-26T00:56:00+01:00",
         "saved_offers": [
           {
-            "id": "scan_china_20261226",
+            "id": "scan_china_latest",
             "depart_date": "2027-10-12",
             "return_date": "2027-10-26",
             "airport": "KRK",
@@ -291,8 +291,8 @@ window.DEFAULT_DATA = {
       "region": "Europa",
       "status": "Obserwuję",
       "weather_coords": {
-        "lat": 32.6669,
-        "lon": -16.9241,
+        "lat": 32.6476,
+        "lon": -16.9087,
         "city": "Funchal"
       },
       "good_months": [
@@ -330,7 +330,7 @@ window.DEFAULT_DATA = {
         "last_checked": "2026-12-26T00:45:00+01:00",
         "saved_offers": [
           {
-            "id": "scan_madeira_20261226",
+            "id": "scan_madeira_latest",
             "depart_date": "2027-03-17",
             "return_date": "2027-03-24",
             "airport": "WAW",
@@ -463,7 +463,7 @@ window.DEFAULT_DATA = {
         "last_checked": "2026-12-26T00:45:00+01:00",
         "saved_offers": [
           {
-            "id": "scan_scotland_20261226",
+            "id": "scan_scotland_latest",
             "depart_date": "2027-05-05",
             "return_date": "2027-05-12",
             "airport": "KRK",
@@ -576,19 +576,19 @@ window.DEFAULT_DATA = {
         "max_stops": 1,
         "max_duration_hours": 14,
         "checked_bag_included": false,
-        "lowest_seen_pln": 2043,
+        "lowest_seen_pln": 2129,
         "last_checked": "2026-12-26T00:56:00+01:00",
         "saved_offers": [
           {
-            "id": "scan_usa_nyc_20261226",
-            "depart_date": "2027-04-14",
-            "return_date": "2027-04-24",
+            "id": "scan_usa_nyc_latest",
+            "depart_date": "2027-05-12",
+            "return_date": "2027-05-20",
             "airport": "WAW",
-            "airline": "Tap Air Portugal",
+            "airline": "Finnair, British Airways, American",
             "stops": 1,
-            "price_pln": 2043,
-            "link": "https://www.google.com/travel/flights/search?tfs=CBwQAhorEgoyMDI3LTA0LTE0KAFqDAgDEggvbS8wODFtX3INCAISCS9tLzAyXzI4NhorEgoyMDI3LTA0LTI0KAFqDQgCEgkvbS8wMl8yODZyDAgDEggvbS8wODFtX0ABSAFwAYIBCwj___________8BmAEB&tfu=EgoIABAAGAAgAigB&hl=pl&curr=PLN",
-            "note": "EWR, 1 przesiadka LIS (27h 55m); szybsza opcja w te same daty: Finnair WAW→JFK 11h 50m za 2129 zł",
+            "price_pln": 2129,
+            "link": "https://www.google.com/travel/flights/search?tfs=CBwQAhorEgoyMDI3LTA1LTEyKAFqDAgDEggvbS8wODFtX3INCAISCS9tLzAyXzI4NhorEgoyMDI3LTA1LTIwKAFqDQgCEgkvbS8wMl8yODZyDAgDEggvbS8wODFtX0ABSAFwAYIBCwj___________8BmAEB&tfu=EgYIABAAGAA&hl=pl&curr=PLN",
+            "note": "JFK/EWR, 1 przesiadka (~12h), mieści się w limicie 7–10 dni i ≤ 14h (tańsza alternatywa z długą przesiadką 28h TAP: 2043 zł w kwietniu)",
             "added": "2026-12-26T00:56:00+01:00",
             "source": "google_flights"
           }
@@ -713,7 +713,7 @@ window.DEFAULT_DATA = {
         "last_checked": "2026-12-26T00:56:00+01:00",
         "saved_offers": [
           {
-            "id": "scan_usa_chicago_20261226",
+            "id": "scan_usa_chicago_latest",
             "depart_date": "2027-05-12",
             "return_date": "2027-05-20",
             "airport": "WAW",
